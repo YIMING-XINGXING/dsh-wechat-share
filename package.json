@@ -1,0 +1,64 @@
+{
+  "name": "dsh-wechat-share",
+  "version": "1.1.0",
+  "description": "微信聊天记录直转 DSH 会话：Windows 分享目标接住微信「转发→其他应用」的合并转发 ZIP，插件监视本地收件箱，GUI 浮层选目标工作区与会话，ZIP 以文件附件用户消息投递。Fork 自 Tuiltex-0216/dsh-wechat-share（MIT，v1.0.0），独立维护。",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YIMING-XINGXING/dsh-wechat-share.git"
+  },
+  "type": "module",
+  "keywords": [
+    "dsh",
+    "plugin",
+    "wechat",
+    "share-target",
+    "inbox"
+  ],
+  "license": "MIT",
+  "upstream": {
+    "repo": "https://github.com/Tuiltex-0216/dsh-wechat-share",
+    "version": "1.0.0",
+    "gitHead": "bde73f2e9b31faf50e209173ffd1a4f4b37ff183",
+    "vendoredAt": "2026-11-18",
+    "forkedAt": "2026-12-13"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib/",
+    "locale/",
+    "icon.svg",
+    "cordis.patch.yml",
+    "package.json",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "dsh": ">=0.2.1-0 <0.2.2-0 || >=0.2.2-rc.0 <0.3.0-0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh": ">=0.2.1-0 <0.2.2-0 || >=0.2.2-rc.0 <0.3.0-0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh": {
+      "optional": true
+    }
+  },
+  "dsh": {
+    "client": {
+      "platform": "web"
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  }
+}

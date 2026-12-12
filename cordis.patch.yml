@@ -1,0 +1,14 @@
+# dsh-wechat-share 的 bundle 图层（收编版）。
+#
+# 只有一行宿主条目：浏览器那半边（client.js，shell.overlay 浮层）由本包
+# package.json 的 `dsh.client.platform: "web"` 声明发现，不需要第二行。
+#
+# 不写 config：inboxRoot 故意留空，走插件默认值
+#   %APPDATA%\dsh-desktop\harness\wxshare\inbox
+# 这个路径与分享目标 stub（stub/InboxPaths.cs）写死的落点必须逐字一致——
+# stub 把批次原子写到 <root>\inbox\Ready\<batchId>，插件监听的正是同一个
+# <root>\inbox\Ready。两边任一改动都要同步改，否则微信侧转进来、DSH 侧看不到。
+# 上游那一行写的是 `inboxRoot: null`，语义等同“用默认”，这里直接不写，少一层噪音。
+- insert:
+    - id: dsh-wechat-share
+      name: dsh-wechat-share

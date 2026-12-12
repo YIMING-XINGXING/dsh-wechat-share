@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DSH Harness share-target manifest.
+
+  WeChat-side visibility rules (empirical, from the proven WeChatBridge
+  manifest): a target is HIDDEN when its DisplayName contains a contiguous
+  微信/WeChat/Weixin substring, and DROPPED when SupportedFileTypes is narrow
+  or a single DataFormat is declared. This manifest keeps every user-visible
+  string free of those substrings and declares the broad shape.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap10 rescap">
+
+  <Identity Name="DshDesktop.ShareTarget" Publisher="CN=DSH Desktop Dev" Version="1.0.0.0" ProcessorArchitecture="neutral" />
+
+  <Properties>
+    <DisplayName>DSH Harness</DisplayName>
+    <PublisherDisplayName>DSH Desktop</PublisherDisplayName>
+    <Logo>Assets\Square150x150Logo.png</Logo>
+    <!-- Sparse package: content lives at -ExternalLocation (stub\dist), only
+         manifest + assets are inside the msix. This host's Msixvc deployment
+         path only accepts this shape (full packages fail 0x80070002) — same
+         shape as the proven WeChatBridge registration. -->
+    <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
+  </Properties>
+
+  <Resources>
+    <Resource Language="zh-cn" />
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.19041.0" />
+  </Dependencies>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+
+  <Applications>
+    <!--
+      One Application total (Share.Hub). WeChat enumerates every declared
+      Application as a separate menu row; the app asks for the destination
+      itself once the files are durable.
+    -->
+    <!--
+      win32App + mediumIL is OS-mandated for a plain-exe share target:
+      MakeAppx 80080204 forces win32App↔mediumIL together, and deployment
+      0x80070490 rejects the shareTarget extension on a plain UWP entry
+      (both empirical, 2026-10-24). Consequence: the stub runs at medium IL
+      and CANNOT launch external processes (CreateProcess/ShellExecute →
+      Access denied) — so wake-on-share is not implementable from this
+      component (behavior c delivers its core: silent queue → DSH startup
+      sweep → overlay). A future resident full-trust helper could add wake.
+    -->
+    <Application Id="Share.Hub" Executable="WeChatShare.Stub.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+      <uap:VisualElements
+        AppListEntry="none"
+        DisplayName="DSH Harness"
+        Description="接收聊天记录 ZIP，投递到 DSH 指定会话"
+        BackgroundColor="transparent"
+        Square44x44Logo="Assets\Square44x44Logo.png"
+        Square150x150Logo="Assets\Square150x150Logo.png" />
+      <Extensions>
+        <uap:Extension Category="windows.shareTarget">
+          <uap:ShareTarget Description="DSH Harness">
+            <uap:SupportedFileTypes>
+              <uap:SupportsAnyFileType />
+            </uap:SupportedFileTypes>
+            <!-- 2026-11-18 修 D14：只声明 stub 真正处理的形态。
+                 stub/ShareActivation.cs 强校验 StorageItems，非文件型分享直接抛
+                 「只接收文件型分享」并让用户收到失败回执。原来这里还声明了
+                 Text/URI/Bitmap —— 等于在系统分享面板里承诺能接纯文本/链接/单图，
+                 UI 列出「DSH Harness」但点下去必然失败。声明与能力对齐。 -->
+            <uap:DataFormat>StorageItems</uap:DataFormat>
+          </uap:ShareTarget>
+        </uap:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

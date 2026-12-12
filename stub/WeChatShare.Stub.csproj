@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- WinExe (Windows GUI subsystem): share-target launches must not flash
+         a console window. Logs go to the file (wxshare\logs), not stdout. -->
+    <OutputType>WinExe</OutputType>
+    <!-- 本机适配（2026-11-18）：本机 Windows SDK 只装了 UAP 平台 10.0.26100.0，
+         没有 10.0.19041.0 的 Platform.xml，CsWinRT 生成投影时会报
+         "Could not read the Windows SDK's Platform.xml at ...\10.0.19041.0\Platform.xml"。
+         故把编译目标抬到已装的 10.0.26100.0，同时用 TargetPlatformMinVersion 保留
+         19041 作为最低运行版本（与 AppxManifest 的 TargetDeviceFamily MinVersion 一致）。 -->
+    <TargetFramework>net8.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>WeChatShare.Stub</AssemblyName>
+    <RootNamespace>WeChatShare.Stub</RootNamespace>
+    <Version>1.0.0</Version>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="tests\**\*.cs" />
+    <None Remove="tests\**\*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- .NET 5+ cannot reference Windows winmd directly (NETSDK1130);
+         CsWinRT generates the C# projection from the SDK at build time. -->
+    <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.1" />
+    <PackageReference Include="System.Drawing.Common" Version="8.0.10" />
+  </ItemGroup>
+  <ItemGroup>
+    <CsWinRTIncludes Include="Windows.ApplicationModel" />
+    <CsWinRTIncludes Include="Windows.Storage" />
+  </ItemGroup>
+
+</Project>

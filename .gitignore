@@ -1,0 +1,17 @@
+bin/
+obj/
+dist/
+TestResults/
+*.user
+packaging/certs/*.pfx
+packaging/dist/
+packaging/stage/
+packaging/tools/
+packaging/logs/
+node_modules/
+stub/tests/bin/Debug/net8.0*/wxshare-t1-*/
+plugin/.test-tmp/
+e2e-unpack/
+packaging/certs/*.key.json
+packaging/certs/*password*
+stub/.test-tmp/
