@@ -32,7 +32,7 @@ test("写入后能读回", async () => {
     const saved = writeConfig({ extractTtlHours: 24, zipTtlDays: 3 }, { stateDir: dir });
     assert.equal(saved.extractTtlHours, 24);
     assert.equal(saved.zipTtlDays, 3);
-    assert.deepEqual(readConfig({ stateDir: dir }), { extractTtlHours: 24, zipTtlDays: 3, myNickname: "" });
+    assert.deepEqual(readConfig({ stateDir: dir }), { ...DEFAULT_CONFIG, extractTtlHours: 24, zipTtlDays: 3, myNickname: "" });
   });
 });
 

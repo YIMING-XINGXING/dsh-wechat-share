@@ -90,6 +90,13 @@ public static class Program
             }
             var committed = await InboxWriter.CommitAsync(paths1, commitFiles);
             Console.WriteLine($"selftest committed {committed.BatchId} at {committed.BatchDirectory}");
+            // 与真实路径同款：配了 relay.json 才上传，方便 selftest 也能验跨机链路
+            var relayCfg = RelayConfig.Load();
+            if (relayCfg.Enabled)
+            {
+                try { await RelayUploader.UploadAsync(relayCfg, committed, (m) => InboxWriter.Log(paths1, m)); }
+                catch (Exception relayEx) { InboxWriter.Log(paths1, $"relay: selftest unexpected error: {relayEx.Message}"); }
+            }
             return 0;
         }
         finally
@@ -168,6 +175,23 @@ public static class Program
                 ShareReports.DataRetrieved(operation);
                 ShareReports.Completed(operation);
                 InboxWriter.Log(paths, $"share committed {committed.BatchId} files={committed.Manifest.Items.Count}");
+
+                // 跨机中转（1.2.0）：本地 commit 已成功。若配了 relay.json，把这一批也
+                // 同步发一份到中转服务（进程短命，必须 await）。上传失败只记日志，
+                // 不动本机收件箱——本机直转这条路永远可用。
+                var relayCfg = RelayConfig.Load();
+                if (relayCfg.Enabled)
+                {
+                    try
+                    {
+                        await RelayUploader.UploadAsync(relayCfg, committed, (m) => InboxWriter.Log(paths, m));
+                    }
+                    catch (Exception relayEx)
+                    {
+                        // 上传层的任何异常都不能让一次成功的本机转发变成"失败"
+                        InboxWriter.Log(paths, $"relay: unexpected error (local share intact): {relayEx.Message}");
+                    }
+                }
             }
             finally
             {

@@ -9,7 +9,8 @@
 让这批聊天记录（文字 + 图片 + 文件）以 **ZIP 附件**形式进入 DSH 网页端的指定会话，
 Agent 解压后读到完整原文。
 
-- 只管 **Windows 桌面微信 → 本机 DSH Web（3080）**。手机微信、跨机、语音/视频号/小程序不在范围。
+- 主路径：**Windows 桌面微信 → 本机 DSH Web（3080）**。手机微信、语音/视频号/小程序不在范围。
+- **跨机（1.2.0 起纳入范围）**：另一台 PC 的桌面微信经可选中转服务把 ZIP 送到这台 DSH。默认关闭，不影响主路径；详见「跨机中转」章节。
 - 走微信官方「转发到其他应用」通道，不解密数据库、不 hook、不封号。
 
 ## 四段架构（跟 WorkBuddy 同一套思路：分享目标 + 收件箱）
@@ -30,6 +31,61 @@ Agent 解压后读到完整原文。
    - 列出待投递批次 + 工作区→会话两级列表
    - 选会话点「投递」→ 经宿主 fileUploads 流式上传（64KB 分片）→ 作为一条带附件用户消息入会话
 ```
+
+## 跨机中转（1.2.0 新增，默认关闭）
+
+### 解决什么
+
+主路径要求微信与 DSH 在同一台 Windows PC。跨机办公时（微信在笔记本、DSH 在台式机），笔记本没有分享目标、无法直接投递。中转把另一台 PC 的微信转发 ZIP 送进这台 DSH 的收件箱，**复用后半程**（watcher → 浮层 → 投递），不改动主路径。
+
+### 架构与数据流
+
+```
+另一台 PC 的微信 → 该机分享目标 stub（读 relay.json，enabled=true）
+    │  HTTP POST /wxrelay/inbox?name=xxx.zip
+    │  Authorization: Bearer <token>  +  application/octet-stream
+    ▼
+DSH 这台的插件内独立 http.Server（lib/relay.js，绑 relayHost:relayPort）
+    │  token 校验（timingSafeEqual）→ 原子落 inbox/Staging\<uuid>.relay
+    │  → 写 manifest.json（与 stub 同格式）→ rename 到 inbox/Ready\<uuid>
+    ▼
+现有 watcher 发现批次 → 浮层 → 选会话 → 投递（完全同本机转发）
+```
+
+- 中转是插件进程内的独立监听，**不是** DSH 自己的 web（3080 绑 127.0.0.1、官方禁 0.0.0.0）。端口地址自管，不撞那条红线。
+- 两台机器之间要有能互通的网络（例：Tailscale）。中转点就是跑 DSH 的那台机器，不必另租服务器。
+
+### 配置（两处，各自负责一半）
+
+| 位置 | 谁读 | 字段 | 说明 |
+| --- | --- | --- | --- |
+| `~/.dsh/wxshare/config.json`（DSH 这台，插件设置页可改） | 插件 `lib/config.js` | `relayEnabled` / `relayHost` / `relayPort` / `relayToken` / `relayTokenSet` | 开启接收、监听地址端口、Bearer token。默认 false/0.0.0.0/13091/空。改完**需重启 DSH** |
+| 另一台 PC 的 stub.exe 同目录 `relay.json` | C# `RelayConfig.cs` | `enabled` / `endpoint` / `token` | 开启上传、目标地址（`http://host:port/wxrelay/inbox`）、同一 token。缺文件/字段一律当关闭 |
+
+- `relayToken` 是凭据：**不写日志、不回显明文、不进交付截图**。设置页回显只给 `relayTokenSet`（是否已配置）；提交时该字段留空表示保持原值。日志只记 token 是否配置。
+- 空 token = 拒绝一切请求（接收端不启动 / 上传端当关闭），安全默认。
+
+### 降级与边界
+
+- 接收端启动失败（端口占用等）：只记日志，本机微信直转不受影响。
+- 上传端：本地 commit 已成功后才上传；上传失败（含 token 错、网络不通）重试 3 次后放弃，**只记日志，本机收件箱完好**——转发在另一台本机仍可正常投递。
+- 单请求体上限 25MB（微信文件上限 20MB + 余量），超限 413。
+- 只接收 `application/octet-stream`；文件名经清洗（去路径、限长、避开 Windows 保留设备名），目录穿越一律拒。
+- token 比较用 `timingSafeEqual` 防时序侧信道。
+
+### 回归清单（新增，对应 test/relay.test.js）
+
+| 条目 | 用例 |
+| --- | --- |
+| relay 配置默认全关/空 | `relay 配置默认全关/空` |
+| relayEnabled 只认真值，安全默认 | `relayEnabled 只认真值` |
+| relayPort 越界夹取 | `relayPort 越界被夹到 1-65535` |
+| token 不回显明文 | `publicConfig 绝不回显 token` |
+| 端到端：上传落 Ready 且 scanReady 认得 | `端到端：正确 token 上传 → 原子落 Ready → scanReady 读到完整批次` |
+| 错误 token 被拒、不落盘 | `端到端：错误 token 被拒、不落盘` |
+| 空 token 拒绝服务 | `端到端：token 为空时拒绝一切请求` |
+
+C# 侧 `dotnet test` 在本机沙箱跑不起来（设计文档既有坑），上传链路改用编译后的 stub `--selftest` 配 `relay.json` 做真机 E2E：正确 token 上传成功（字节数/内容一致）、错误 token 触发 3 次重试被拒且本地 commit 仍成功。
 
 ## 数据契约（最容易踩的地方）
 

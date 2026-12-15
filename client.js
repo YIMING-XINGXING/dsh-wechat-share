@@ -700,19 +700,31 @@ window.__ModuleLoader__.load({
 				setSaving(true);
 				setMsg(null);
 				try {
-					const r = await api("/wxshare/api/config", {
-						method: "POST",
-						body: {
+					const body = {
 						extractTtlHours: Number(cfg.extractTtlHours),
 						zipTtlDays: Number(cfg.zipTtlDays),
 						myNickname: String(cfg.myNickname ?? ""),
-					},
+						relayEnabled: !!cfg.relayEnabled,
+						relayHost: String(cfg.relayHost ?? "0.0.0.0"),
+						relayPort: Number(cfg.relayPort),
+					};
+					// token 输入框留空 = 保持原值（后端不回显明文，空值不发以免误清）
+					if (cfg.relayToken !== "" && cfg.relayToken != null) body.relayToken = String(cfg.relayToken);
+					const r = await api("/wxshare/api/config", {
+						method: "POST",
+						body,
 						timeoutMs: 15000,
 					});
 					if (r && r.ok === true) {
-						setCfg(r.config || cfg);
+						// 回显里没有 token 明文：把本地输入框的 token 清掉，
+						// 用 relayTokenSet 反映"是否已配置"，避免密码框残留明文。
+						const next = { ...(r.config || cfg), relayToken: "" };
+						setCfg(next);
 						setLimits(r.limits || limits);
-						setMsg({ ok: true, text: "已保存，下一轮清扫按新值执行" });
+						const relayNote = next.relayEnabled
+							? "；跨机中转已开启，需重启 DSH 才生效"
+							: "；跨机中转未开启";
+						setMsg({ ok: true, text: "已保存，下一轮清扫按新值执行" + relayNote });
 					} else {
 						setMsg({ ok: false, text: `保存失败：${(r && r.message) || "未知错误"}` });
 					}
@@ -723,7 +735,8 @@ window.__ModuleLoader__.load({
 			}
 
 			if (view === "summary") {
-				return `聊天记录展开与过期清理：解压目录保留 ${cfg.extractTtlHours} 小时、原 ZIP 保留 ${cfg.zipTtlDays} 天`;
+				const relay = cfg.relayEnabled ? `；跨机中转开（${cfg.relayHost}:${cfg.relayPort}）` : "；跨机中转关";
+				return `聊天记录展开与过期清理：解压目录保留 ${cfg.extractTtlHours} 小时、原 ZIP 保留 ${cfg.zipTtlDays} 天${relay}`;
 			}
 
 			if (phase === "loading") {
@@ -738,6 +751,7 @@ window.__ModuleLoader__.load({
 			const lim = limits || {
 				extractTtlHours: { min: 1, max: 720 },
 				zipTtlDays: { min: 1, max: 365 },
+				relayPort: { min: 1, max: 65535 },
 			};
 
 			return createElement("div", { className: "wxshare-cfg" },
@@ -780,6 +794,49 @@ window.__ModuleLoader__.load({
 				createElement("div", { className: "wxshare-cfg-hint" },
 					"解压目录是 ZIP 的派生物，过期清掉不损失信息（需要时会从 ZIP 重建）；",
 					"原始 ZIP 是唯一原件，清掉后只能重新转发。两者都是移入工作区「回收站」，不会硬删。"),
+				// ── 跨机中转分区（1.2.0）──
+				createElement("div", { className: "wxshare-cfg-section-title" }, "跨机中转（实验功能）"),
+				createElement("div", { className: "wxshare-cfg-row" },
+					createElement("label", { className: "wxshare-cfg-label" }, "启用跨机接收"),
+					createElement("input", {
+						className: "wxshare-cfg-checkbox",
+						type: "checkbox",
+						checked: !!cfg.relayEnabled,
+						onChange: (e) => setCfg({ ...cfg, relayEnabled: e.target.checked }),
+					}),
+					createElement("span", { className: "wxshare-cfg-hint" }, "默认关，不影响本机微信直转")),
+				createElement("div", { className: "wxshare-cfg-row" },
+					createElement("label", { className: "wxshare-cfg-label" }, "监听地址"),
+					createElement("input", {
+						className: "wxshare-cfg-input wxshare-cfg-input-wide",
+						type: "text",
+						placeholder: "0.0.0.0",
+						value: String(cfg.relayHost ?? "0.0.0.0"),
+						onChange: (e) => setCfg({ ...cfg, relayHost: e.target.value }),
+					})),
+				createElement("div", { className: "wxshare-cfg-row" },
+					createElement("label", { className: "wxshare-cfg-label" }, "监听端口"),
+					createElement("input", {
+						className: "wxshare-cfg-input",
+						type: "number",
+						min: lim.relayPort.min,
+						max: lim.relayPort.max,
+						value: String(cfg.relayPort ?? 13091),
+						onChange: (e) => setCfg({ ...cfg, relayPort: e.target.value }),
+					})),
+				createElement("div", { className: "wxshare-cfg-row" },
+					createElement("label", { className: "wxshare-cfg-label" }, "访问令牌"),
+					createElement("input", {
+						className: "wxshare-cfg-input wxshare-cfg-input-wide",
+						type: "password",
+						autoComplete: "new-password",
+						placeholder: cfg.relayTokenSet ? "已配置（留空表示不改）" : "未配置，启用前必填",
+						value: String(cfg.relayToken ?? ""),
+						onChange: (e) => setCfg({ ...cfg, relayToken: e.target.value }),
+					})),
+				createElement("div", { className: "wxshare-cfg-hint" },
+					"开启后，另一台机器的微信分享程序可把聊天记录 ZIP 传到这个地址；令牌为空时拒绝一切请求。",
+					"这是插件自带的独立监听（非 DSH 网页端口），改动需重启 DSH 才生效。令牌不会显示在界面或日志里。"),
 				createElement("div", { className: "wxshare-cfg-row" },
 					createElement("button", {
 						type: "button",

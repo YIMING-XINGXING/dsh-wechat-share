@@ -20,7 +20,8 @@ import { listZip, normalizeEntryName, readZipEntry } from "./lib/zipread.js";
 import { parseWechatMessages, mimeOf } from "./lib/transcript.js";
 import { findPendingZips } from "./lib/expand.js";
 import { createVacuum, touchRead, EXTRACT_TTL_MS, ZIP_TTL_MS } from "./lib/vacuum.js";
-import { readConfig, writeConfig, resolveTtlMs, CONFIG_LIMITS } from "./lib/config.js";
+import { readConfig, writeConfig, resolveTtlMs, CONFIG_LIMITS, publicConfig } from "./lib/config.js";
+import { startRelay } from "./lib/relay.js";
 
 export const name = "dsh-wechat-share";
 export const inject = [];
@@ -197,6 +198,40 @@ export function apply(ctx, config = {}) {
       onLog(`batch ready: ${b.batchId} (${b.items.length} file(s), ${b.totalBytes} B)`);
     },
   });
+
+  // ── 跨机中转接收服务（1.2.0，默认关）──────────────────────────────────
+  // 启动期读一次配置：relayEnabled=false 时完全不碰、行为与旧版一致。
+  // 接收服务把 ZIP 原子落进同一个 inboxRoot\Ready，watcher 会发现并交给浮层，
+  // 所以跨机批次走的是与本机转发完全相同的后半程。
+  // 改开关/地址/端口/token 后需重启插件才生效（与 inboxRoot 同属启动期配置）；
+  // UI 会提示这一点。启动失败只记日志，绝不影响本机转发主链路（降级但显式留痕）。
+  let relayHandle = null;
+  let relayStopping = false; // dispose 先于 startRelay 完成时，阻止迟到的监听启动
+  {
+    const cfg = readConfig();
+    if (cfg.relayEnabled) {
+      if (!cfg.relayToken) {
+        onLog("relay: enabled but token empty — not starting (safety default)");
+      } else {
+        startRelay({
+          host: cfg.relayHost,
+          port: cfg.relayPort,
+          token: cfg.relayToken,
+          inboxRoot,
+          onLog: (m) => onLog(m),
+        }).then((h) => {
+          if (relayStopping) {
+            // dispose 已先发生：立刻关掉，不留悬空监听
+            h.dispose();
+          } else {
+            relayHandle = h;
+          }
+        }).catch((err) => {
+          onLog(`relay: failed to start (${err.message}); local share still works`);
+        });
+      }
+    }
+  }
 
   // serial delivery slot (one prompt chain at a time — concurrency guard)
   let deliverChain = Promise.resolve();
@@ -848,15 +883,22 @@ export function apply(ctx, config = {}) {
         path: "/wxshare/api/config",
         handler: async (req, res) => {
           if (req.method === "GET") {
-            sendJson(res, 200, { ok: true, config: readConfig(), limits: CONFIG_LIMITS });
+            sendJson(res, 200, { ok: true, config: publicConfig(readConfig()), limits: CONFIG_LIMITS });
             return;
           }
           const body = await readJsonBody(req, res);
           if (body === null) return; // 413 already sent
           try {
-            const saved = writeConfig(body ?? {});
-            onLog(`config saved: extractTtlHours=${saved.extractTtlHours} zipTtlDays=${saved.zipTtlDays}`);
-            sendJson(res, 200, { ok: true, config: saved, limits: CONFIG_LIMITS });
+            // token 留空字符串表示「保持原值」——前端不回显 token，提交时该字段为空，
+            // 若直接写入会把已配置的 token 清空。这里剔除空 token 字段再合并。
+            const patch = { ...(body ?? {}) };
+            if (patch.relayToken === "" || patch.relayToken === undefined || patch.relayToken === null) {
+              delete patch.relayToken;
+            }
+            const saved = writeConfig(patch);
+            // 日志只记开关与「token 是否已配置」，绝不记 token 值
+            onLog(`config saved: extractTtlHours=${saved.extractTtlHours} zipTtlDays=${saved.zipTtlDays} relayEnabled=${saved.relayEnabled} relayTokenSet=${saved.relayToken !== ""}`);
+            sendJson(res, 200, { ok: true, config: publicConfig(saved), limits: CONFIG_LIMITS });
           } catch (e) {
             onLog(`config save failed: ${e.message}`);
             sendJson(res, 500, { ok: false, code: "gateway/internal", message: e.message });
@@ -932,12 +974,17 @@ export function apply(ctx, config = {}) {
 
   // disposer
   const disposeAll = async () => {
+    relayStopping = true;
     for (const unreg of unregisters.splice(0)) {
       try {
         unreg();
       } catch {
         /* best effort */
       }
+    }
+    if (relayHandle) {
+      try { await relayHandle.dispose(); } catch { /* best effort */ }
+      relayHandle = null;
     }
     await watcher.dispose();
     vacuum.dispose();
