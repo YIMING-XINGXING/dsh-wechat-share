@@ -121,3 +121,53 @@ test("端到端：错误 token 被拒、不落盘", async () => {
 test("端到端：token 为空时拒绝一切请求（安全默认）", async () => {
   assert.throws(() => startRelay({ host: "127.0.0.1", port: 0, token: "", inboxRoot: path.join(TEST_TMP, "x") }), /token required/);
 });
+
+test("端到端：非 octet-stream 的 Content-Type 被拒 415（审查修复）", async () => {
+  await withDir(async (dir) => {
+    const inboxRoot = path.join(dir, "inbox");
+    const relay = await startRelay({ host: "127.0.0.1", port: 0, token: "t", inboxRoot, onLog: () => {} });
+    const port = relay.server.address().port;
+    try {
+      const r = await new Promise((resolve, reject) => {
+        const req = http.request({
+          host: "127.0.0.1", port, path: "/wxrelay/inbox?name=x.zip", method: "POST",
+          headers: { authorization: "Bearer t", "content-type": "text/plain", "content-length": 5 },
+        }, (res) => { let d = ""; res.on("data", (c) => d += c); res.on("end", () => resolve({ status: res.statusCode, body: d })); });
+        req.on("error", reject);
+        req.end("hello");
+      });
+      assert.equal(r.status, 415);
+      assert.equal(JSON.parse(r.body).code, "unsupported-media-type");
+    } finally {
+      await relay.dispose();
+    }
+  });
+});
+
+test("端到端：中断上传不触发 unhandledRejection（审查修复-高危）", async () => {
+  const net = await import("node:net");
+  await withDir(async (dir) => {
+    const inboxRoot = path.join(dir, "inbox");
+    const relay = await startRelay({ host: "127.0.0.1", port: 0, token: "t", inboxRoot, onLog: () => {} });
+    const port = relay.server.address().port;
+    let unhandled = null;
+    const handler = (err) => { unhandled = err; };
+    process.on("unhandledRejection", handler);
+    try {
+      await new Promise((resolve) => {
+        const sock = net.connect(port, "127.0.0.1", () => {
+          sock.write("POST /wxrelay/inbox?name=x.zip HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer t\r\nContent-Type: application/octet-stream\r\nContent-Length: 100000\r\n\r\n");
+          sock.write("1234567890");
+          setTimeout(() => { sock.destroy(); }, 80);
+        });
+        sock.on("error", () => {});
+        setTimeout(resolve, 400);
+      });
+      await new Promise((r) => setTimeout(r, 50));
+      assert.equal(unhandled, null, "中断的上传请求不得产生未处理的 Promise rejection");
+    } finally {
+      process.off("unhandledRejection", handler);
+      await relay.dispose();
+    }
+  });
+});
