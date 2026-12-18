@@ -86,6 +86,7 @@ DSH 这台的插件内独立 http.Server（lib/relay.js，绑 relayHost:relayPor
 | 空 token 拒绝服务 | `端到端：token 为空时拒绝一切请求` |
 | 非 octet-stream 被拒 415（审查修复） | `端到端：非 octet-stream 的 Content-Type 被拒 415` |
 | 中断上传不产生未处理 rejection（审查修复-高危） | `端到端：中断上传不触发 unhandledRejection` |
+| dsh 兼容范围覆盖 0.3.x（隔离验收回归） | `package.json 的 dsh 兼容范围覆盖 0.3.x` |
 
 C# 侧 `dotnet test` 在本机沙箱跑不起来（设计文档既有坑），上传链路改用编译后的 stub `--selftest` 配 `relay.json` 做真机 E2E：正确 token 上传成功（字节数/内容一致）、错误 token 触发 3 次重试被拒且本地 commit 仍成功。
 

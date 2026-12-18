@@ -6,9 +6,18 @@ import http from "node:http";
 import { mkdtemp, mkdir, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
+import { readFileSync } from "node:fs";
 import { normalizeConfig, publicConfig, DEFAULT_CONFIG } from "../lib/config.js";
 import { startRelay } from "../lib/relay.js";
 import { scanReady } from "../lib/inbox.js";
+
+// 回归：fork 时曾把 engines.dsh/peer 上限写成 <0.3.0-0，导致在 DSH 0.3.x 上
+// 被 bundle-skipped（隔离验收实测）。正式在跑的 1.1.0 是 <0.4.0-0，必须覆盖 0.3。
+test("package.json 的 dsh 兼容范围覆盖 0.3.x（隔离验收回归）", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.ok(pkg.engines.dsh.includes("<0.4.0-0"), "engines.dsh 上限须覆盖 0.3.x");
+  assert.ok(pkg.peerDependencies["@deepseek-ai/dsh"].includes("<0.4.0-0"), "peer 上限须覆盖 0.3.x");
+});
 
 const TEST_TMP = path.join(import.meta.dirname, "..", ".test-tmp");
 
