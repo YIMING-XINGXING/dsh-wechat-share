@@ -15,7 +15,7 @@ install-laptop.ps1 — 一键安装微信跨机转发的「发送端」（笔记
 param(
     [Parameter(Mandatory=$true)][string]$Endpoint,
     [Parameter(Mandatory=$true)][string]$Token,
-    [string]$Version = 'v1.2.1',
+    [string]$Version = 'v1.2.2',
     [string]$ReleaseZipUrl = ''
 )
 
@@ -58,7 +58,7 @@ Log "relay.json 已写入（endpoint=$Endpoint）"
 $installRoot = Join-Path $env:LOCALAPPDATA 'DshWeChatShare'
 $dist = Join-Path $installRoot 'dist'
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
-Copy-Item -LiteralPath (Join-Path $pkg.FullName 'dist\*') -Destination $dist -Recurse -Force
+Copy-Item -Path (Join-Path $pkg.FullName 'dist\*') -Destination $dist -Recurse -Force
 $exe = Join-Path $dist 'WeChatShare.Stub.exe'
 if (-not (Test-Path $exe)) { throw "stub exe 缺失：$exe" }
 Log "分享程序已复制到 $installRoot"
@@ -74,8 +74,8 @@ if (Test-Path $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
 Copy-Item -LiteralPath (Join-Path $pkg.FullName 'AppxManifest.xml') -Destination $stage
 New-Item -ItemType Directory -Force -Path (Join-Path $stage 'Assets') | Out-Null
-Copy-Item -LiteralPath (Join-Path $pkg.FullName 'Assets\*') -Destination (Join-Path $stage 'Assets') -Force
-Copy-Item -LiteralPath (Join-Path $dist '*') -Destination $stage -Recurse -Force
+Copy-Item -Path (Join-Path $pkg.FullName 'Assets\*') -Destination (Join-Path $stage 'Assets') -Force
+Copy-Item -Path (Join-Path $dist '*') -Destination $stage -Recurse -Force
 & icacls.exe $stage /setintegritylevel Medium /T 2>&1 | Out-Null
 
 # 8) 开发者模式 + 注册
