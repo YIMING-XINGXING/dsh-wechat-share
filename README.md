@@ -24,6 +24,20 @@
 - 上传失败不影响转发那台的本机收件箱——本机直转始终可用。
 - 设计与测试细节见 `文档/dsh-wechat-share设计文档.md`「跨机中转」章节。
 
+### 笔记本侧「一键安装」发送端
+
+在微信所在的那台 PC 上装发送端（分享目标），一条 PowerShell 命令搞定：
+
+```powershell
+iex "& { $(irm 'https://raw.githubusercontent.com/YIMING-XINGXING/dsh-wechat-share/main/install-laptop.ps1') } -Endpoint 'http://<接收端IP>:13091/wxrelay/inbox' -Token '你在接收端插件设置页设的令牌'"
+```
+
+- `<接收端IP>` 填跑 DSH 那台电脑的 Tailscale IP（或局域网 IP），端口默认 13091；`-Token` 必须与接收端插件设置页里的访问令牌一致。
+- 这条命令下载预编译的 self-contained 分享目标包（零 .NET 依赖），写入地址和令牌，注册成微信「转发 → 其他应用」里的 **DSH Harness** 入口。
+- 前提：笔记本开启 Windows 开发者模式；命令中途弹一次 UAC，点「是」。
+- 接收端（DSH 这台）还需在插件设置页开启「跨机接收」并重启 DSH。
+- 预编译包作为 Release 附件发布（`wxshare-laptop-setup.zip`）；脚本支持 `-ReleaseZipUrl` 指向自有镜像。
+
 ## 环境要求
 
 - Windows 10/11，**开启开发者模式**（本项目的构建机走无签名 dev-mode 注册路径；生产签名包需要补齐 AXCD 摘要公式，见 `packaging/` 内的说明）
