@@ -1,6 +1,6 @@
 {
   "name": "dsh-wechat-share",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "微信聊天记录直转 DSH 会话：Windows 分享目标接住微信「转发→其他应用」的合并转发 ZIP，插件监视本地收件箱，GUI 浮层选目标工作区与会话，ZIP 以文件附件用户消息投递。Fork 自 Tuiltex-0216/dsh-wechat-share（MIT，v1.0.0），独立维护。",
   "repository": {
     "type": "git",

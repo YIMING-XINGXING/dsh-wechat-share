@@ -48,5 +48,5 @@
 
 ## 交叉验证
 
-- fresh reviewer A的独立结论与本次文档对照**零冲突**：reviewer 的 🟡 清单里没有任何一项被文档对照推翻，文档对照也没有发现 reviewer 遗漏的 🔴/🟡
+- fresh reviewer A 的独立结论与本次文档对照**零冲突**：reviewer 的 🟡 清单里没有任何一项被文档对照推翻，文档对照也没有发现 reviewer 遗漏的 🔴/🟡
 - 三方一致：代码 = 官方文档模式 = reviewer 认可

@@ -15,7 +15,7 @@ install-laptop.ps1 — 一键安装微信跨机转发的「发送端」（笔记
 param(
     [Parameter(Mandatory=$true)][string]$Endpoint,
     [Parameter(Mandatory=$true)][string]$Token,
-    [string]$Version = 'v1.2.0',
+    [string]$Version = 'v1.2.1',
     [string]$ReleaseZipUrl = ''
 )
 
